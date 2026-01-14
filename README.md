@@ -1,73 +1,150 @@
-# React + TypeScript + Vite
+# pgDoctor 🩺
+**Live PostgreSQL Diagnostics & Intervention Tool**
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+pgDoctor is a lightweight, real-time PostgreSQL observability and intervention tool focused on **sessions, locks, blocking chains, query behavior, and noise reduction**.
 
-Currently, two official plugins are available:
+It is designed for **DBAs, backend engineers, and SREs** who want:
+- Immediate visibility into what is blocking whom
+- Safe cancellation before force termination
+- Clean signal without client-side noise
+- Zero agent, read-mostly, low-overhead diagnostics
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
+---
 
-## React Compiler
+## ✨ Core Capabilities
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+### 🔍 Live Diagnostics
+- Active sessions
+- Blocking & blocked session graphs
+- Wait events and transaction age
+- Long-running and idle-in-transaction sessions
 
-## Expanding the ESLint configuration
+### 🧹 Noise Filtering (Per Target)
+- Ignore client apps (psql, DataGrip, JDBC keep-alive)
+- Ignore query patterns
+- Ignore wait event types
+- Minimum transaction age threshold
+- Filters **never hide real signal** (active or lock waits)
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+### ⚡ Intervention
+- Cancel session (`pg_cancel_backend`)
+- Terminate session (`pg_terminate_backend`)
+- Cancel → Observe → Kill (safe escalation model)
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+### 📊 Query Intelligence (Optional)
+- Query statistics via `pg_stat_statements`
+- Graceful degradation when extension or permissions are missing
+- No retry storm / no 500 spam when unavailable
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+---
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+## 🗄️ Database Schema
+
+### target
+```sql
+create table target
+(
+    id           uuid                     default gen_random_uuid() not null
+        primary key,
+    name         text                                               not null
+        unique,
+    jdbc_url     text                                               not null,
+    username     text                                               not null,
+    password_enc text                                               not null,
+    created_at   timestamp with time zone default now()             not null,
+    updated_at   timestamp with time zone default now()             not null
+);
+
+create unique index ux_target_name
+    on target (name);
 ```
 
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
+### target_filter
+```sql
+create table target_filter
+(
+    target_id           uuid not null
+        primary key
+        references target
+            on delete cascade,
+    min_txn_age_seconds integer                  default 0,
+    enabled             boolean                  default true,
+    updated_at          timestamp with time zone default now()
+);
 ```
+
+### target_filter_ignore_app
+```sql
+create table target_filter_ignore_app
+(
+    target_id uuid
+        references target
+            on delete cascade
+        constraint fk_target_filter_ignore_app
+            references target_filter,
+    value     text not null
+);
+```
+
+### target_filter_ignore_query
+```sql
+create table target_filter_ignore_query
+(
+    target_id uuid
+        references target
+            on delete cascade
+        constraint fk_target_filter_ignore_query
+            references target_filter,
+    value     text not null
+);
+```
+
+### target_filter_ignore_wait
+```sql
+create table target_filter_ignore_wait
+(
+    target_id uuid
+        references target
+            on delete cascade
+        constraint fk_target_filter_ignore_wait
+            references target_filter,
+    value     text not null
+);
+```
+
+---
+
+## 🖥️ UI Overview
+
+### Dashboard
+- Target selector
+- Filter controls (Dashboard-only)
+- Metrics, blocking graph, session table
+- Cancel / Terminate actions
+
+### Settings
+- Per-target filter editor
+- Same fields as dashboard filters
+- No popups, linear form layout
+
+### Query Stats
+- Powered by pg_stat_statements
+- Auto-disabled with clear message if unavailable
+
+### Wait Events
+- Aggregated from live session data
+
+### Maintenance
+- Planned: vacuum stats, dead tuples, bloat indicators
+
+---
+
+## 🏁 Summary
+
+pgDoctor is:
+- Opinionated
+- Minimal
+- Safe
+- Production-first
+
+It shows only what matters, lets you act deliberately, and never surprises you.
