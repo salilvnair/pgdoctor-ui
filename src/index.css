@@ -1,0 +1,36 @@
+@import "tailwindcss";
+
+/* =========================================
+   Global cursor defaults
+   ========================================= */
+
+/* Everything clickable should feel clickable */
+button,
+a,
+[role="button"],
+input,
+select,
+textarea {
+  cursor: pointer;
+}
+
+/* Disabled elements */
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+}
+
+/* Text selection */
+input[type="text"],
+input[type="number"],
+textarea {
+  cursor: text;
+}
+
+/* Read-only inputs */
+input[readonly],
+textarea[readonly] {
+  cursor: default;
+}
